@@ -59,14 +59,19 @@ Los módulos separan interfaz, conocimiento y generación para facilitar el desa
 
 | Archivo o carpeta | Responsabilidad |
 |---|---|
-| `app.py` | Interfaz Streamlit, estado de sesión y coordinación de acciones. |
+| `app.py` | Punto de entrada de Streamlit: pinta la interfaz y despacha una acción por recarga. |
+| `ui/` | Componentes de interfaz (`sidebar.py`, `chat.py`, `panels.py`). Solo pintan la sesión y devuelven la entrada del usuario. |
+| `session.py` | Estado de la sesión (`Sesion`, `Turno`) y fases de la conversación, sin dependencias de Streamlit. |
+| `actions.py` | Acciones sobre la sesión: responder, generar el PRD, el documento técnico y el CSV. |
+| `providers.py` | Creación del modelo de Gemini y del retriever de ChromaDB a partir de los ajustes. |
 | `config.py` | Rutas y parámetros compartidos. |
-| `esquemas.py` | Estructuras de `PRD` y `DocumentoTecnico`, con clases auxiliares internas. |
+| `schemas.py` | Estructuras de `PRD` y `DocumentoTecnico`, con clases auxiliares internas. |
 | `prompts.py` | Instrucciones y entradas de las cadenas. |
-| `cadenas.py` | Conversación y generación estructurada de documentos. |
-| `indexador.py` | Preparación de la base documental, separada de la interfaz. |
+| `chains.py` | Conversación y generación estructurada de documentos. |
+| `indexer.py` | Preparación de la base documental, separada de la interfaz. |
 | `rag.py` | Recuperación de contexto y fuentes desde ChromaDB. |
-| `exportadores.py` | Conversión de documentos a Markdown y de historias a CSV. |
+| `exporters.py` | Conversión de documentos a Markdown y de historias a CSV. |
+| `tests/` | Pruebas con `pytest`, sin llamadas a Google ni a ChromaDB. |
 | `corpus/` | Documentación técnica de referencia. |
 
 La configuración y los esquemas proporcionan una base. Otros módulos incluyen definiciones de funciones, instrucciones, etc. como referencia para construir una aplicación funcional.

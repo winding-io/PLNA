@@ -43,6 +43,9 @@ DOCUMENTO_TECNICO_PROMPT = ChatPromptTemplate.from_messages([
      "documental exclusivamente como fuente técnica. Distingue las decisiones confirmadas, "
      "las recomendaciones y lo pendiente. No atribuyas una afirmación al corpus si no aparece "
      "en los fragmentos. Si el contexto es insuficiente, indícalo en decisiones pendientes. "
+     "El estado de cada tecnología debe ser «confirmada» si la persona usuaria la ha decidido, "
+     "«propuesta» si la recomiendas tú o «pendiente» si falta decidirla. En las fuentes, usa "
+     "exactamente la ruta indicada como «Fuente» en cada documento recuperado. "
      "Devuelve solamente datos que cumplan el esquema solicitado."),
     ("human", "PRD:\n{prd}\n\nPreferencias y restricciones expresadas durante la conversación:\n"
      "{preferencias}\n\nContexto técnico recuperado:\n{contexto}"),
