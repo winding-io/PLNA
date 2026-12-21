@@ -1,49 +1,38 @@
+"""LangChain chains: chat replies and structured document generation."""
+
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
 
-from schemas import PRD, DocumentoTecnico
-from exporters import documento_tecnico_a_markdown, historias_a_csv, prd_a_markdown
-from prompts import (
-    CONVERSACION_PRODUCTO_PROMPT,
-    CONVERSACION_TECNICA_PROMPT,
-    DOCUMENTO_TECNICO_PROMPT,
-    PRD_PROMPT,
-)
+from prompts import PRD_PROMPT, PRODUCT_CHAT_PROMPT, TECHNICAL_CHAT_PROMPT, TECHNICAL_DOCUMENT_PROMPT
+from schemas import PRD, TechnicalDocument
 
 
-def responder_conversacion(
-    mensaje: str, historial: list[BaseMessage], fase: str, llm: ChatGoogleGenerativeAI
+def generate_reply(
+    message: str, history: list[BaseMessage], phase: str, llm: BaseChatModel
 ) -> str:
-    """Ejecuta la cadena de conversación adecuada para la fase controlada por Python."""
-    prompt = (
-        CONVERSACION_PRODUCTO_PROMPT
-        if fase == "producto"
-        else CONVERSACION_TECNICA_PROMPT
-    )
-    cadena = prompt | llm
-    respuesta = cadena.invoke({"historial": historial, "mensaje": mensaje})
-    return respuesta.text
+    """Runs the chat chain that matches the current phase (chosen by Python, not by the model)."""
+    prompt = PRODUCT_CHAT_PROMPT if phase == "product" else TECHNICAL_CHAT_PROMPT
+    response = (prompt | llm).invoke({"history": history, "message": message})
+    return response.text
 
 
-def generar_prd(historial: list[BaseMessage], llm: ChatGoogleGenerativeAI) -> PRD:
-    """Genera el PRD a partir de la conversación, ajustado al esquema PRD de Pydantic."""
-    cadena = PRD_PROMPT | llm.with_structured_output(PRD)
-    prd = cadena.invoke({"historial": historial})
+def generate_prd(history: list[BaseMessage], llm: BaseChatModel) -> PRD:
+    """Generates the PRD from the conversation, constrained to the PRD schema."""
+    chain = PRD_PROMPT | llm.with_structured_output(PRD)
+    prd = chain.invoke({"history": history})
     if prd is None:
         raise ValueError("La respuesta del modelo no cumple el esquema PRD.")
     return prd
 
 
-def generar_documento_tecnico(
-    prd_markdown: str, preferencias: str, contexto: str, llm: ChatGoogleGenerativeAI
-) -> DocumentoTecnico:
-    """Genera el documento técnico a partir del PRD, las preferencias y el contexto del corpus."""
-    cadena = DOCUMENTO_TECNICO_PROMPT | llm.with_structured_output(DocumentoTecnico)
-    documento = cadena.invoke(
-        {"prd": prd_markdown, "preferencias": preferencias, "contexto": contexto}
+def generate_technical_document(
+    prd_markdown: str, preferences: str, context: str, llm: BaseChatModel
+) -> TechnicalDocument:
+    """Generates the technical document from the PRD, the user's preferences and the corpus."""
+    chain = TECHNICAL_DOCUMENT_PROMPT | llm.with_structured_output(TechnicalDocument)
+    document = chain.invoke(
+        {"prd": prd_markdown, "preferences": preferences, "context": context}
     )
-    if documento is None:
-        raise ValueError(
-            "La respuesta del modelo no cumple el esquema DocumentoTecnico."
-        )
-    return documento
+    if document is None:
+        raise ValueError("La respuesta del modelo no cumple el esquema del documento técnico.")
+    return document

@@ -1,1 +1,1 @@
-"""Componentes de interfaz de Streamlit. Solo pintan la sesión y devuelven la entrada del usuario."""
+"""Streamlit components. They only render the session and return the user's input."""

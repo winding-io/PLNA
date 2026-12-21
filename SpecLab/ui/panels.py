@@ -1,45 +1,45 @@
-"""Paneles de resultados: documentos actuales, archivos descargables y fuentes."""
+"""Result panels: current documents, downloads and retrieved sources."""
 
 import streamlit as st
 
-from session import PRD_MD, TECNICO_MD, TIPOS_ARCHIVO, Sesion
+from session import MIME_TYPES, PRD_FILENAME, TECHNICAL_DOCUMENT_FILENAME, Session
 
 
-def documentos_actuales(sesion: Sesion) -> None:
+def render_documents(session: Session) -> None:
     st.subheader("Documentos actuales")
-    pestana_prd, pestana_tecnico = st.tabs(["PRD", "Documento técnico"])
-    with pestana_prd:
+    prd_tab, technical_tab = st.tabs(["PRD", "Documento técnico"])
+    with prd_tab:
         st.markdown(
-            sesion.archivos.get(PRD_MD) or "_Todavía no se ha generado el PRD._"
+            session.files.get(PRD_FILENAME) or "_Todavía no se ha generado el PRD._"
         )
-    with pestana_tecnico:
+    with technical_tab:
         st.markdown(
-            sesion.archivos.get(TECNICO_MD)
+            session.files.get(TECHNICAL_DOCUMENT_FILENAME)
             or "_Todavía no se ha generado el documento técnico._"
         )
 
 
-def archivos_generados(sesion: Sesion) -> None:
-    # Las descargas usan los resultados guardados, sin volver a generarlos.
+def render_downloads(session: Session) -> None:
+    # Downloads serve the stored results; nothing is regenerated.
     st.subheader("Archivos generados")
-    for nombre, tipo in TIPOS_ARCHIVO.items():
-        if nombre in sesion.archivos:
+    for filename, mime_type in MIME_TYPES.items():
+        if filename in session.files:
             st.download_button(
-                f"⬇ {nombre}",
-                data=sesion.archivos[nombre],
-                file_name=nombre,
-                mime=tipo,
+                f"⬇ {filename}",
+                data=session.files[filename],
+                file_name=filename,
+                mime=mime_type,
                 use_container_width=True,
             )
-    if not sesion.archivos:
+    if not session.files:
         st.caption("Todavía no hay archivos generados.")
 
 
-def fuentes_recuperadas(sesion: Sesion) -> None:
+def render_sources(session: Session) -> None:
     st.subheader("Fuentes recuperadas")
-    for numero, documento in enumerate(sesion.fuentes, 1):
-        fuente = documento.metadata.get("source", "desconocida")
-        with st.expander(f"Documento {numero} · {fuente}"):
-            st.markdown(documento.page_content)
-    if not sesion.fuentes:
+    for number, document in enumerate(session.sources, 1):
+        source = document.metadata.get("source", "desconocida")
+        with st.expander(f"Documento {number} · {source}"):
+            st.markdown(document.page_content)
+    if not session.sources:
         st.caption("Se mostrarán al generar el documento técnico.")

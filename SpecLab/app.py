@@ -1,4 +1,4 @@
-"""Punto de entrada de SpecLab: pinta la interfaz y ejecuta como mucho una acción por recarga.
+"""SpecLab entry point: renders the UI and runs at most one action per script run.
 
     streamlit run app.py
 """
@@ -8,63 +8,66 @@ import logging
 import streamlit as st
 
 import actions
-from providers import Ajustes, ErrorUsuario, crear_llm, crear_retriever
-from session import Sesion
-from ui.chat import conversacion
-from ui.panels import archivos_generados, documentos_actuales, fuentes_recuperadas
-from ui.sidebar import barra_lateral
+from actions import Action
+from providers import Settings, UserFacingError, create_llm, create_retriever
+from session import Session
+from ui.chat import render_chat
+from ui.panels import render_documents, render_downloads, render_sources
+from ui.sidebar import render_sidebar
 
 logger = logging.getLogger("speclab")
 
-ESPERAS_Y_ERRORES = {
-    "pregunta": ("Pensando…", "No se ha podido completar la respuesta"),
-    "prd": (
+# Spinner text and error prefix shown for each action.
+ACTION_MESSAGES = {
+    Action.SEND_MESSAGE: ("Pensando…", "No se ha podido completar la respuesta"),
+    Action.GENERATE_PRD: (
         "Generando el PRD…",
         "No se ha podido generar el PRD. Se conserva el último PRD válido",
     ),
-    "tecnico": (
+    Action.GENERATE_TECHNICAL_DOCUMENT: (
         "Recuperando documentación y generando el documento técnico…",
         "No se ha podido generar el documento técnico. Se conserva la última versión válida",
     ),
-    "csv": ("Generando el CSV…", "No se ha podido generar el CSV"),
+    Action.EXPORT_USER_STORIES: ("Generando el CSV…", "No se ha podido generar el CSV"),
 }
 
 
-def obtener_sesion() -> Sesion:
-    if "sesion" not in st.session_state:
-        st.session_state.sesion = Sesion()
-    return st.session_state.sesion
+def get_session() -> Session:
+    if "session" not in st.session_state:
+        st.session_state.session = Session()
+    return st.session_state.session
 
 
-def ejecutar_accion(
-    accion: str, sesion: Sesion, ajustes: Ajustes, pregunta: str | None
+def run_action(
+    action: Action, session: Session, settings: Settings, message: str | None
 ) -> None:
-    """Traduce la acción de la interfaz a una llamada de actions.py."""
-    if accion == "pregunta":
-        actions.responder(sesion, pregunta, crear_llm(ajustes))
-    elif accion == "prd":
-        actions.crear_prd(sesion, crear_llm(ajustes))
-    elif accion == "tecnico":
-        actions.crear_documento_tecnico(
-            sesion, crear_llm(ajustes), crear_retriever(ajustes)
-        )
-    elif accion == "csv":
-        actions.crear_csv(sesion)
+    """Builds the dependencies an action needs and calls it."""
+    match action:
+        case Action.SEND_MESSAGE:
+            actions.send_message(session, message, create_llm(settings))
+        case Action.GENERATE_PRD:
+            actions.generate_prd(session, create_llm(settings))
+        case Action.GENERATE_TECHNICAL_DOCUMENT:
+            actions.generate_technical_document(
+                session, create_llm(settings), create_retriever(settings)
+            )
+        case Action.EXPORT_USER_STORIES:
+            actions.export_user_stories(session)
 
 
-def despachar(accion, sesion, ajustes, pregunta, contenedor) -> None:
-    """Ejecuta la acción con spinner, guarda el error si falla y recarga la página."""
-    espera, mensaje_error = ESPERAS_Y_ERRORES[accion]
+def dispatch(action, session, settings, message, container) -> None:
+    """Runs the action behind a spinner, records any error on the session and reruns."""
+    spinner_text, error_prefix = ACTION_MESSAGES[action]
     try:
-        with contenedor, st.spinner(espera):
-            ejecutar_accion(accion, sesion, ajustes, pregunta)
-    except ErrorUsuario as error:
-        sesion.error = str(error)
+        with container, st.spinner(spinner_text):
+            run_action(action, session, settings, message)
+    except UserFacingError as error:
+        session.error = str(error)
     except Exception as error:
-        # El detalle va al terminal: el mensaje del proveedor puede tener datos sensibles.
-        logger.exception("%s", mensaje_error)
-        sesion.error = (
-            f"{mensaje_error}. Tipo de error: {type(error).__name__}. "
+        # Full details go to the terminal only: provider messages may contain sensitive data.
+        logger.exception("%s", error_prefix)
+        session.error = (
+            f"{error_prefix}. Tipo de error: {type(error).__name__}. "
             "El detalle está en el terminal donde se ejecuta Streamlit."
         )
     st.rerun()
@@ -74,25 +77,25 @@ st.set_page_config(page_title="101_SpecLab", page_icon="🧭", layout="wide")
 st.title("101_SpecLab")
 st.caption("Asistente para definir productos de software")
 
-sesion = obtener_sesion()
-ajustes, accion = barra_lateral(sesion)
+session = get_session()
+settings, action = render_sidebar(session)
 
-if accion == "vaciar":
-    st.session_state.sesion = Sesion()
+if action == Action.RESET_SESSION:
+    st.session_state.session = Session()
     st.rerun()
 
-central, derecha = st.columns([3, 1.6])
-with central:
-    contenedor, pregunta = conversacion(sesion, ajustes.sin_clave)
-    documentos_actuales(sesion)
-with derecha:
-    archivos_generados(sesion)
+main_column, side_column = st.columns([3, 1.6])
+with main_column:
+    chat_container, message = render_chat(session, settings.has_api_key)
+    render_documents(session)
+with side_column:
+    render_downloads(session)
     st.divider()
-    fuentes_recuperadas(sesion)
+    render_sources(session)
 
-if pregunta:
-    with contenedor, st.chat_message("user"):
-        st.text(pregunta)
-    accion = "pregunta"
-if accion:
-    despachar(accion, sesion, ajustes, pregunta, contenedor)
+if message:
+    with chat_container, st.chat_message("user"):
+        st.text(message)
+    action = Action.SEND_MESSAGE
+if action:
+    dispatch(action, session, settings, message, chat_container)

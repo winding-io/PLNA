@@ -1,57 +1,73 @@
-"""Acciones del asistente sobre una sesión, sin dependencias de Streamlit.
+"""Use cases that operate on a session, independent of Streamlit.
 
-Cada acción modifica la sesión solo si termina bien: si lanza una excepción, la
-sesión queda intacta y se conserva la última versión válida de cada documento.
+Each action only mutates the session once everything has succeeded: if it raises,
+the session is left untouched and the last valid version of every document is kept.
 """
+
+from enum import StrEnum
+
+from langchain_core.language_models import BaseChatModel
+from langchain_core.retrievers import BaseRetriever
 
 import chains
 import rag
-from exporters import documento_tecnico_a_markdown, historias_a_csv, prd_a_markdown
+from exporters import prd_to_markdown, technical_document_to_markdown, user_stories_to_csv
 from session import (
-    HISTORIAS_CSV,
-    MENSAJE_FASE_TECNICA,
-    PRD_MD,
-    TECNICO_MD,
-    Sesion,
+    PRD_FILENAME,
+    TECHNICAL_DOCUMENT_FILENAME,
+    TECHNICAL_PHASE_GREETING,
+    USER_STORIES_FILENAME,
+    Phase,
+    Session,
 )
 
-
-def responder(sesion: Sesion, pregunta: str, llm) -> None:
-    respuesta = chains.responder_conversacion(
-        pregunta, sesion.historial(), sesion.fase, llm
-    )
-    sesion.añadir_turno(pregunta, respuesta)
+NO_PREFERENCES_PLACEHOLDER = "No se han indicado preferencias técnicas."
 
 
-def crear_prd(sesion: Sesion, llm) -> None:
-    prd = chains.generar_prd(sesion.historial(), llm)
-    sesion.prd = prd
-    sesion.archivos[PRD_MD] = prd_a_markdown(prd)
-    # Si ya había un CSV, se actualiza para que no quede desfasado respecto al PRD.
-    if HISTORIAS_CSV in sesion.archivos:
-        sesion.archivos[HISTORIAS_CSV] = historias_a_csv(prd)
-    # Tras el primer PRD, la conversación pasa a recoger preferencias técnicas.
-    if sesion.fase == "producto":
-        sesion.fase = "tecnica"
-        sesion.añadir_turno(None, MENSAJE_FASE_TECNICA)
+class Action(StrEnum):
+    """User intents the UI can trigger."""
+
+    SEND_MESSAGE = "send_message"
+    GENERATE_PRD = "generate_prd"
+    GENERATE_TECHNICAL_DOCUMENT = "generate_technical_document"
+    EXPORT_USER_STORIES = "export_user_stories"
+    RESET_SESSION = "reset_session"
 
 
-def crear_documento_tecnico(sesion: Sesion, llm, retriever) -> None:
-    preferencias = sesion.preferencias()
-    documentos = rag.recuperar_documentos(
-        rag.construir_consulta(sesion.prd, preferencias), retriever
-    )
-    documento = chains.generar_documento_tecnico(
-        sesion.archivos[PRD_MD],
-        preferencias or "No se han indicado preferencias técnicas.",
-        rag.formatear_contexto(documentos),
+def send_message(session: Session, message: str, llm: BaseChatModel) -> None:
+    reply = chains.generate_reply(message, session.chat_history(), session.phase, llm)
+    session.add_turn(message, reply)
+
+
+def generate_prd(session: Session, llm: BaseChatModel) -> None:
+    prd = chains.generate_prd(session.chat_history(), llm)
+    session.prd = prd
+    session.files[PRD_FILENAME] = prd_to_markdown(prd)
+    # Keep an existing CSV in sync with the new PRD.
+    if USER_STORIES_FILENAME in session.files:
+        session.files[USER_STORIES_FILENAME] = user_stories_to_csv(prd)
+    # After the first PRD, the conversation moves on to technical preferences.
+    if session.phase == Phase.PRODUCT:
+        session.phase = Phase.TECHNICAL
+        session.add_turn(None, TECHNICAL_PHASE_GREETING)
+
+
+def generate_technical_document(
+    session: Session, llm: BaseChatModel, retriever: BaseRetriever
+) -> None:
+    preferences = session.technical_preferences()
+    documents = rag.retrieve_documents(rag.build_query(session.prd, preferences), retriever)
+    document = chains.generate_technical_document(
+        session.files[PRD_FILENAME],
+        preferences or NO_PREFERENCES_PLACEHOLDER,
+        rag.format_context(documents),
         llm,
     )
-    sesion.documento_tecnico = documento
-    sesion.archivos[TECNICO_MD] = documento_tecnico_a_markdown(documento)
-    sesion.fuentes = documentos
+    session.technical_document = document
+    session.files[TECHNICAL_DOCUMENT_FILENAME] = technical_document_to_markdown(document)
+    session.sources = documents
 
 
-def crear_csv(sesion: Sesion) -> None:
-    # Conversión determinista desde el PRD validado: sin llamadas al modelo.
-    sesion.archivos[HISTORIAS_CSV] = historias_a_csv(sesion.prd)
+def export_user_stories(session: Session) -> None:
+    # Deterministic conversion of the validated PRD: no model calls.
+    session.files[USER_STORIES_FILENAME] = user_stories_to_csv(session.prd)

@@ -1,121 +1,122 @@
-"""Exportaciones deterministas desde datos validados: no requieren un LLM."""
+"""Deterministic exports from validated documents: no LLM calls involved.
+
+Output formats match the reference files in Ejemplo_conversacion/.
+"""
 
 import csv
 import io
 
+from schemas import PRD, TechnicalDocument
 
-def _celda(texto: str) -> str:
-    """Evita que el texto rompa una tabla Markdown."""
-    return str(texto).replace("|", "\\|").replace("\n", " ").strip()
+USER_STORIES_CSV_HEADER = ["Summary", "Issue Type", "Description", "Labels"]
+JIRA_LABEL = "speclab"
 
 
-def prd_a_markdown(prd) -> str:
-    """Convierte un PRD validado en Markdown, con el formato de Ejemplo_conversacion/PRD.md."""
-    lineas = ["# PRD", "", "## 1. Introducción", "", prd.introduccion.strip(), ""]
+def _table_cell(text: str) -> str:
+    """Prevents text from breaking a Markdown table."""
+    return str(text).replace("|", "\\|").replace("\n", " ").strip()
 
-    lineas += ["## 2. Objetivos de la aplicación", ""]
-    lineas += [f"- {objetivo.strip()}" for objetivo in prd.objetivos]
-    lineas.append("")
 
-    lineas += [
+def prd_to_markdown(prd: PRD) -> str:
+    """Renders a validated PRD as Markdown (format of Ejemplo_conversacion/PRD.md)."""
+    lines = ["# PRD", "", "## 1. Introducción", "", prd.introduction.strip(), ""]
+
+    lines += ["## 2. Objetivos de la aplicación", ""]
+    lines += [f"- {goal.strip()}" for goal in prd.goals]
+    lines.append("")
+
+    lines += [
         "## 3. Casos de uso",
         "",
         "| Identificador | Nombre | Actor | Descripción |",
         "|---|---|---|---|",
     ]
-    lineas += [
-        f"| {_celda(caso.identificador)} | {_celda(caso.nombre)} | "
-        f"{_celda(caso.actor)} | {_celda(caso.descripcion)} |"
-        for caso in prd.casos_uso
+    lines += [
+        f"| {_table_cell(use_case.id)} | {_table_cell(use_case.name)} | "
+        f"{_table_cell(use_case.actor)} | {_table_cell(use_case.description)} |"
+        for use_case in prd.use_cases
     ]
-    lineas.append("")
+    lines.append("")
 
-    lineas += ["## 4. Historias de usuario", ""]
-    for historia in prd.historias_usuario:
-        lineas += [
-            f"### {historia.identificador}. {historia.titulo}",
+    lines += ["## 4. Historias de usuario", ""]
+    for story in prd.user_stories:
+        lines += [
+            f"### {story.id}. {story.title}",
             "",
-            f"**Caso de uso asociado:** {historia.caso_uso_asociado}.",
+            f"**Caso de uso asociado:** {story.use_case_id}.",
             "",
-            historia.enunciado.strip(),
+            story.statement.strip(),
             "",
             "**Criterios de aceptación**",
             "",
         ]
-        lineas += [f"- {criterio.strip()}" for criterio in historia.criterios_aceptacion]
-        lineas.append("")
+        lines += [f"- {criterion.strip()}" for criterion in story.acceptance_criteria]
+        lines.append("")
 
-    return "\n".join(lineas)
+    return "\n".join(lines)
 
 
-def documento_tecnico_a_markdown(documento) -> str:
-    """Convierte un documento técnico validado en Markdown, con el formato de
-    Ejemplo_conversacion/docu_tech.md."""
-    lineas = [
+def technical_document_to_markdown(document: TechnicalDocument) -> str:
+    """Renders a validated technical document as Markdown (format of Ejemplo_conversacion/docu_tech.md)."""
+    lines = [
         "# Documento técnico",
         "",
         "## 1. Contexto y restricciones",
         "",
-        documento.contexto_restricciones.strip(),
+        document.context_and_constraints.strip(),
         "",
         "## 2. Tecnologías seleccionadas",
         "",
     ]
-    for tecnologia in documento.tecnologias:
-        lineas += [
-            f"### {tecnologia.nombre}",
+    for technology in document.technologies:
+        lines += [
+            f"### {technology.name}",
             "",
-            f"**Estado:** {tecnologia.estado.strip().rstrip('.')}.",
+            f"**Estado:** {technology.status.strip().rstrip('.')}.",
             "",
-            f"**Función:** {tecnologia.funcion.strip()}",
+            f"**Función:** {technology.role.strip()}",
             "",
-            f"**Justificación:** {tecnologia.justificacion.strip()}",
+            f"**Justificación:** {technology.rationale.strip()}",
             "",
         ]
 
-    lineas += [
+    lines += [
         "## 3. Organización e integración de componentes",
         "",
-        documento.organizacion_integracion.strip(),
+        document.architecture.strip(),
         "",
         "## 4. Reglas de desarrollo",
         "",
     ]
-    lineas += [f"- {regla.strip()}" for regla in documento.reglas_desarrollo]
-    lineas.append("")
+    lines += [f"- {guideline.strip()}" for guideline in document.development_guidelines]
+    lines.append("")
 
-    lineas += ["## 5. Fuentes y decisiones pendientes", ""]
-    if documento.fuentes:
-        lineas += [f"- **{fuente.fuente}:** {fuente.uso.strip()}" for fuente in documento.fuentes]
+    lines += ["## 5. Fuentes y decisiones pendientes", ""]
+    if document.sources:
+        lines += [f"- **{source.path}:** {source.usage.strip()}" for source in document.sources]
     else:
-        lineas.append("- El corpus no ha aportado información suficiente para este documento.")
-    lineas += ["", "**Decisiones pendientes**", ""]
-    if documento.decisiones_pendientes:
-        lineas += [f"- {decision.strip()}" for decision in documento.decisiones_pendientes]
+        lines.append("- El corpus no ha aportado información suficiente para este documento.")
+    lines += ["", "**Decisiones pendientes**", ""]
+    if document.open_decisions:
+        lines += [f"- {decision.strip()}" for decision in document.open_decisions]
     else:
-        lineas.append("- No hay decisiones pendientes.")
-    lineas.append("")
+        lines.append("- No hay decisiones pendientes.")
+    lines.append("")
 
-    return "\n".join(lineas)
+    return "\n".join(lines)
 
 
-def historias_a_csv(prd) -> str:
-    """Convierte las historias de usuario del PRD validado en un CSV importable en Jira.
-
-    Sigue el formato de Ejemplo_conversacion/historias_usuario.csv: una fila por historia
-    con las columnas Summary, Issue Type, Description y Labels.
-    """
-    salida = io.StringIO()
-    escritor = csv.writer(salida, lineterminator="\n")
-    escritor.writerow(["Summary", "Issue Type", "Description", "Labels"])
-    for historia in prd.historias_usuario:
-        criterios = "\n".join(f"- {criterio.strip()}" for criterio in historia.criterios_aceptacion)
-        descripcion = (
-            f"{historia.enunciado.strip()}\n\n"
-            f"Caso de uso: {historia.caso_uso_asociado.strip().rstrip('.')}\n\n"
-            f"Criterios de aceptación:\n{criterios}"
+def user_stories_to_csv(prd: PRD) -> str:
+    """Exports the PRD's user stories as a Jira-importable CSV, one row per story."""
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(USER_STORIES_CSV_HEADER)
+    for story in prd.user_stories:
+        criteria = "\n".join(f"- {criterion.strip()}" for criterion in story.acceptance_criteria)
+        description = (
+            f"{story.statement.strip()}\n\n"
+            f"Caso de uso: {story.use_case_id.strip().rstrip('.')}\n\n"
+            f"Criterios de aceptación:\n{criteria}"
         )
-        escritor.writerow(
-            [f"{historia.identificador}. {historia.titulo}", "Story", descripcion, "speclab"]
-        )
-    return salida.getvalue()
+        writer.writerow([f"{story.id}. {story.title}", "Story", description, JIRA_LABEL])
+    return buffer.getvalue()

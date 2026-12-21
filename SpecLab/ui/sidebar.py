@@ -1,14 +1,15 @@
-"""Barra lateral: ajustes de la sesión y botones de generación."""
+"""Sidebar: session settings and generation buttons."""
 
 import streamlit as st
 
-from config import MODELOS, SEARCH_K, TEMPERATURE
-from providers import Ajustes
-from session import Sesion
+from actions import Action
+from config import MODELS, SEARCH_K, TEMPERATURE
+from providers import Settings
+from session import Phase, Session
 
 
-def barra_lateral(sesion: Sesion) -> tuple[Ajustes, str | None]:
-    """Devuelve los ajustes y la acción pulsada: «prd», «tecnico», «csv», «vaciar» o None."""
+def render_sidebar(session: Session) -> tuple[Settings, Action | None]:
+    """Returns the current settings and the action whose button was clicked, if any."""
     with st.sidebar:
         st.header("Configuración")
 
@@ -20,9 +21,9 @@ def barra_lateral(sesion: Sesion) -> tuple[Ajustes, str | None]:
             value="",
         )
         st.caption("Se utiliza durante tu sesión para las llamadas a Google.")
-        modelo = st.selectbox(
+        model = st.selectbox(
             "Modelo de reformulación",
-            MODELOS,
+            MODELS,
             accept_new_options=True,
             help="Selecciona un modelo o escribe otro identificador de Gemini.",
         )
@@ -33,7 +34,7 @@ def barra_lateral(sesion: Sesion) -> tuple[Ajustes, str | None]:
             step=1,
             help="Documentos del corpus que se recuperan al generar el documento técnico.",
         )
-        temperatura = st.number_input(
+        temperature = st.number_input(
             "Temperatura",
             min_value=0.0,
             max_value=2.0,
@@ -42,30 +43,30 @@ def barra_lateral(sesion: Sesion) -> tuple[Ajustes, str | None]:
             format="%.1f",
             help="Se aplica al modelo de respuesta en las siguientes preguntas.",
         )
-        ajustes = Ajustes(api_key.strip(), modelo, int(k), float(temperatura))
+        settings = Settings(api_key.strip(), model, int(k), float(temperature))
 
-        botones = {
-            "prd": st.button(
+        clicked = {
+            Action.GENERATE_PRD: st.button(
                 "Generar PRD",
                 use_container_width=True,
-                disabled=ajustes.sin_clave
-                or not (sesion.fase == "producto" and sesion.fase_cerrada()),
+                disabled=not settings.has_api_key
+                or not (session.phase == Phase.PRODUCT and session.is_phase_complete()),
                 help="Disponible cuando el asistente da por cerrada la definición del producto.",
             ),
-            "tecnico": st.button(
+            Action.GENERATE_TECHNICAL_DOCUMENT: st.button(
                 "Generar Documento técnico",
                 use_container_width=True,
-                disabled=ajustes.sin_clave or sesion.prd is None,
+                disabled=not settings.has_api_key or session.prd is None,
                 help="Disponible cuando se ha generado el PRD.",
             ),
-            "csv": st.button(
+            Action.EXPORT_USER_STORIES: st.button(
                 "Generar CSV de historias",
                 use_container_width=True,
-                disabled=sesion.prd is None,
+                disabled=session.prd is None,
                 help="Disponible cuando se ha generado el PRD. No llama al modelo.",
             ),
-            "vaciar": st.button("Vaciar sesión", use_container_width=True),
+            Action.RESET_SESSION: st.button("Vaciar sesión", use_container_width=True),
         }
 
-    pulsado = next((accion for accion, valor in botones.items() if valor), None)
-    return ajustes, pulsado
+    action = next((action for action, was_clicked in clicked.items() if was_clicked), None)
+    return settings, action

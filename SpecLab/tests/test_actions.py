@@ -2,91 +2,99 @@ import pytest
 
 import actions
 import chains
-from conftest import RetrieverFalso, crear_prd
-from session import HISTORIAS_CSV, MENSAJE_FASE_TECNICA, PRD_MD, TECNICO_MD, Sesion
+from conftest import FakeRetriever, make_prd
+from session import (
+    PRD_FILENAME,
+    TECHNICAL_DOCUMENT_FILENAME,
+    TECHNICAL_PHASE_GREETING,
+    USER_STORIES_FILENAME,
+    Phase,
+    Session,
+)
 
 
-def sesion_con_prd() -> Sesion:
-    sesion = Sesion()
-    actions.crear_prd(sesion, llm=None)
-    return sesion
+def session_with_prd() -> Session:
+    session = Session()
+    actions.generate_prd(session, llm=None)
+    return session
 
 
-def test_responder_añade_un_turno_en_la_fase_actual(modelo_falso):
-    sesion = Sesion()
-    actions.responder(sesion, "hola", llm=None)
-    assert len(sesion.turnos) == 1
-    assert sesion.turnos[0].pregunta == "hola"
-    assert sesion.turnos[0].fase == "producto"
+def test_send_message_adds_turn_in_current_phase(fake_chains):
+    session = Session()
+    actions.send_message(session, "hola", llm=None)
+    assert len(session.turns) == 1
+    assert session.turns[0].user_message == "hola"
+    assert session.turns[0].phase == Phase.PRODUCT
 
 
-def test_responder_no_toca_la_sesion_si_falla(modelo_falso):
-    sesion = Sesion()
+def test_send_message_leaves_session_untouched_on_failure(fake_chains):
+    session = Session()
     with pytest.raises(RuntimeError):
-        actions.responder(sesion, "falla", llm=None)
-    assert sesion.turnos == []
+        actions.send_message(session, "falla", llm=None)
+    assert session.turns == []
 
 
-def test_crear_prd_guarda_markdown_y_pasa_a_fase_tecnica(modelo_falso):
-    sesion = sesion_con_prd()
-    assert sesion.prd is not None
-    assert sesion.archivos[PRD_MD].startswith("# PRD")
-    assert sesion.fase == "tecnica"
-    assert sesion.turnos[-1].respuesta == MENSAJE_FASE_TECNICA
-    assert not sesion.fase_cerrada()  # el chat se reabre para las preferencias
+def test_generate_prd_stores_markdown_and_moves_to_technical_phase(fake_chains):
+    session = session_with_prd()
+    assert session.prd is not None
+    assert session.files[PRD_FILENAME].startswith("# PRD")
+    assert session.phase == Phase.TECHNICAL
+    assert session.turns[-1].assistant_message == TECHNICAL_PHASE_GREETING
+    assert not session.is_phase_complete()  # chat reopens for technical preferences
 
 
-def test_regenerar_prd_no_repite_el_cambio_de_fase(modelo_falso):
-    sesion = sesion_con_prd()
-    actions.crear_prd(sesion, llm=None)
-    assert [t.respuesta for t in sesion.turnos].count(MENSAJE_FASE_TECNICA) == 1
+def test_regenerating_prd_does_not_repeat_phase_transition(fake_chains):
+    session = session_with_prd()
+    actions.generate_prd(session, llm=None)
+    greetings = [t.assistant_message for t in session.turns].count(TECHNICAL_PHASE_GREETING)
+    assert greetings == 1
 
 
-def test_regenerar_prd_actualiza_el_csv_existente(modelo_falso):
-    sesion = sesion_con_prd()
-    actions.crear_csv(sesion)
-    sesion.archivos[HISTORIAS_CSV] = "desfasado"
-    actions.crear_prd(sesion, llm=None)
-    assert sesion.archivos[HISTORIAS_CSV].startswith("Summary,")
+def test_regenerating_prd_refreshes_existing_csv(fake_chains):
+    session = session_with_prd()
+    actions.export_user_stories(session)
+    session.files[USER_STORIES_FILENAME] = "stale"
+    actions.generate_prd(session, llm=None)
+    assert session.files[USER_STORIES_FILENAME].startswith("Summary,")
 
 
-def test_crear_prd_conserva_el_anterior_si_falla(modelo_falso, monkeypatch):
-    sesion = sesion_con_prd()
-    anterior = sesion.archivos[PRD_MD]
+def test_generate_prd_keeps_previous_version_on_failure(fake_chains, monkeypatch):
+    session = session_with_prd()
+    previous = session.files[PRD_FILENAME]
 
-    def fallar(*args):
-        raise ValueError("sin esquema")
+    def fail(*args):
+        raise ValueError("schema mismatch")
 
-    monkeypatch.setattr(chains, "generar_prd", fallar)
+    monkeypatch.setattr(chains, "generate_prd", fail)
     with pytest.raises(ValueError):
-        actions.crear_prd(sesion, llm=None)
-    assert sesion.archivos[PRD_MD] == anterior
+        actions.generate_prd(session, llm=None)
+    assert session.files[PRD_FILENAME] == previous
 
 
-def test_crear_documento_tecnico_usa_preferencias_y_corpus(modelo_falso):
-    sesion = sesion_con_prd()
-    actions.responder(sesion, "Quiero React", llm=None)
-    retriever = RetrieverFalso()
+def test_generate_technical_document_uses_preferences_and_corpus(fake_chains):
+    session = session_with_prd()
+    actions.send_message(session, "Quiero React", llm=None)
+    retriever = FakeRetriever()
 
-    actions.crear_documento_tecnico(sesion, llm=None, retriever=retriever)
+    actions.generate_technical_document(session, llm=None, retriever=retriever)
 
-    assert "Quiero React" in retriever.consultas[0]
-    _, preferencias, contexto = modelo_falso[-1]
-    assert f"Pregunta: {MENSAJE_FASE_TECNICA}\nRespuesta: Quiero React" == preferencias
-    assert "Fuente: 03_frontend/react.md" in contexto
-    assert sesion.archivos[TECNICO_MD].strip()
-    assert [d.metadata["source"] for d in sesion.fuentes] == ["03_frontend/react.md"]
-
-
-def test_crear_documento_tecnico_sin_preferencias_lo_indica(modelo_falso):
-    sesion = sesion_con_prd()
-    actions.crear_documento_tecnico(sesion, llm=None, retriever=RetrieverFalso())
-    _, preferencias, _ = modelo_falso[-1]
-    assert preferencias == "No se han indicado preferencias técnicas."
+    assert "Quiero React" in retriever.queries[0]
+    _, preferences, context = fake_chains[-1]
+    assert preferences == f"Pregunta: {TECHNICAL_PHASE_GREETING}\nRespuesta: Quiero React"
+    assert "Fuente: 03_frontend/react.md" in context
+    assert session.files[TECHNICAL_DOCUMENT_FILENAME].strip()
+    assert [d.metadata["source"] for d in session.sources] == ["03_frontend/react.md"]
 
 
-def test_crear_csv_no_llama_al_modelo(modelo_falso):
-    sesion = Sesion(prd=crear_prd())
-    actions.crear_csv(sesion)
-    assert sesion.archivos[HISTORIAS_CSV].startswith("Summary,Issue Type,Description,Labels")
-    assert modelo_falso == []
+def test_generate_technical_document_without_preferences_says_so(fake_chains):
+    session = session_with_prd()
+    actions.generate_technical_document(session, llm=None, retriever=FakeRetriever())
+    _, preferences, _ = fake_chains[-1]
+    assert preferences == actions.NO_PREFERENCES_PLACEHOLDER
+
+
+def test_export_user_stories_does_not_call_the_model(fake_chains):
+    session = Session(prd=make_prd())
+    actions.export_user_stories(session)
+    assert session.files[USER_STORIES_FILENAME].startswith("Summary,Issue Type,Description,Labels")
+    assert fake_chains == []

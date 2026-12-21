@@ -1,5 +1,9 @@
 # SpecLab — Asistente para definir productos de software
 
+**Idioma / Language:** [Español](#español) · [English](#english)
+
+<a id="español"></a>
+
 SpecLab es un asistente conversacional que ayuda a transformar una idea inicial en documentación para desarrollar un producto de software. A través de una conversación, aclara qué se quiere construir y propone cómo abordarlo técnicamente.
 
 Este repositorio es la **plantilla de la práctica**. Incluye un corpus técnico y archivos Python que orientan la implementación. No contiene una aplicación terminada.
@@ -61,11 +65,11 @@ Los módulos separan interfaz, conocimiento y generación para facilitar el desa
 |---|---|
 | `app.py` | Punto de entrada de Streamlit: pinta la interfaz y despacha una acción por recarga. |
 | `ui/` | Componentes de interfaz (`sidebar.py`, `chat.py`, `panels.py`). Solo pintan la sesión y devuelven la entrada del usuario. |
-| `session.py` | Estado de la sesión (`Sesion`, `Turno`) y fases de la conversación, sin dependencias de Streamlit. |
-| `actions.py` | Acciones sobre la sesión: responder, generar el PRD, el documento técnico y el CSV. |
+| `session.py` | Estado de la sesión (`Session`, `Turn`) y fases de la conversación (`Phase`), sin dependencias de Streamlit. |
+| `actions.py` | Casos de uso sobre la sesión: responder, generar el PRD, el documento técnico y el CSV, sin dependencias de Streamlit. |
 | `providers.py` | Creación del modelo de Gemini y del retriever de ChromaDB a partir de los ajustes. |
 | `config.py` | Rutas y parámetros compartidos. |
-| `schemas.py` | Estructuras de `PRD` y `DocumentoTecnico`, con clases auxiliares internas. |
+| `schemas.py` | Estructuras de `PRD` y `TechnicalDocument`, con clases auxiliares internas. |
 | `prompts.py` | Instrucciones y entradas de las cadenas. |
 | `chains.py` | Conversación y generación estructurada de documentos. |
 | `indexer.py` | Preparación de la base documental, separada de la interfaz. |
@@ -276,3 +280,114 @@ Probad los errores relevantes: ausencia de base documental, clave no disponible 
 > **🤖 SpecLab**
 >
 > He generado `docu_tech.md`.
+
+---
+
+<a id="english"></a>
+
+# SpecLab — Software product definition assistant
+
+SpecLab is a conversational assistant that helps turn an initial idea into documentation for building a software product. Through a conversation, it clarifies what needs to be built and proposes how to approach it technically.
+
+This repository is the **assignment template**. It includes a technical corpus and Python files that guide the implementation. It does not contain a finished application.
+
+> The application itself (interface, prompts and generated documents) is in Spanish. Only the source code and this section are in English.
+
+## What to build
+
+The application keeps a single conversation and generates two documents:
+
+- **PRD:** product requirements document. It describes the product's purpose, goals, use cases and user stories with acceptance criteria.
+- **Technical document:** proposed technologies, rationale, component organisation, development guidelines, sources and open decisions.
+
+Both documents must be shown in the interface and downloadable as Markdown. As an optional extension, the PRD's user stories can be exported to a CSV ready to import into Jira. Connecting to the Jira API is not required.
+
+The assignment ends with the product definition and its technical proposal. Automatically implementing the product's code is out of scope.
+
+## The technical corpus
+
+The corpus is a collection of **46 Markdown documents**, organised into ten areas:
+
+1. Languages and web fundamentals.
+2. Backend.
+3. Frontend.
+4. Persistence and data modelling.
+5. Search and information retrieval.
+6. APIs and communication.
+7. Architecture.
+8. Security.
+9. Quality and operations.
+10. Technology selection and integration.
+
+The documents explain capabilities, limitations, selection criteria, conventions, best practices and integration. They include sources and review dates. They are generic: they do not describe a single kind of application and do not require using every technology they cover.
+
+**Each Markdown file is indexed as a whole document, with no chunking or overlap.** The indexer generates its embeddings and stores the text and its origin in ChromaDB. Loading with Unstructured interprets the Markdown; the indexed text does not have to keep its literal syntax.
+
+The assistant uses retrieval-augmented generation, or **RAG**, to give the model relevant documentation when it generates the technical document. Retrieval must be selective: clarifying goals or exporting files does not require searching the corpus. Behaviour guidelines and prompts are passed directly to the chains.
+
+Retrieved documentation supports proposals, but does not guarantee they are correct or cover every technology. When information is missing, the assistant must say so and make the open decisions explicit.
+
+## Learning goals
+
+The goal is to build an understandable assistant that combines conversation, structured generation and document retrieval. On completing the assignment, students should be able to:
+
+- Design LangChain chains with distinct responsibilities.
+- Keep the history, phase and results throughout a Streamlit session.
+- Write clarification and generation prompts that make use of the available context.
+- Use Pydantic to structure documents and handle validation errors.
+- Load Markdown, generate embeddings, and index and query ChromaDB.
+- Feed retrieved context into generation and identify the sources used.
+- Export validated results without new model calls.
+- Handle corrections, failures and documents pending an update.
+
+What is assessed is how the assistant is built, its flow and how it handles results. Type validation with Pydantic does not replace reviewing the coherence of the stories, their relationships or the technical recommendations.
+
+## Project structure
+
+The modules separate interface, knowledge and generation to support step-by-step development:
+
+| File or folder | Responsibility |
+|---|---|
+| `app.py` | Streamlit entry point: renders the UI and dispatches one action per script run. |
+| `ui/` | UI components (`sidebar.py`, `chat.py`, `panels.py`). They only render the session and return user input. |
+| `session.py` | Session state (`Session`, `Turn`) and conversation phases (`Phase`), independent of Streamlit. |
+| `actions.py` | Use cases on the session: reply, generate the PRD, the technical document and the CSV, independent of Streamlit. |
+| `providers.py` | Builds the Gemini model and the ChromaDB retriever from the settings. |
+| `config.py` | Shared paths and parameters. |
+| `schemas.py` | `PRD` and `TechnicalDocument` structures, with nested helper classes. |
+| `prompts.py` | Chain instructions and inputs. |
+| `chains.py` | Conversation and structured document generation. |
+| `indexer.py` | Builds the document store, separately from the interface. |
+| `rag.py` | Retrieves context and sources from ChromaDB. |
+| `exporters.py` | Converts documents to Markdown and user stories to CSV. |
+| `tests/` | `pytest` tests, with no calls to Google or ChromaDB. |
+| `corpus/` | Reference technical documentation. |
+
+The configuration and schemas provide a base. Other modules include function definitions, instructions, etc. as a reference for building a working application.
+
+## Expected flow
+
+Execution must be explicit and controlled by Python, with a single assistant and a single thread. LangChain chains are used; agents, multi-agent systems and LangGraph are not required.
+
+1. **Setup:** run the indexer to create the ChromaDB collection. Repeat this step whenever the corpus changes.
+2. **Definition:** collect the idea and ask questions to clarify features.
+3. **PRD:** generate a structured output and convert it to Markdown.
+4. **Technical preferences:** collect the user's constraints and decisions within the same thread.
+5. **Technical document:** retrieve relevant documentation and generate the proposal from the PRD, the preferences and the sources.
+6. **Export:** show and download the current documents. Generate the optional CSV from the validated PRD.
+
+Session state must be initialised before use and kept across interactions.
+
+Credentials must not be included in the repository.
+
+If a correction affects an existing document, the document must be updated or marked as pending. A failed generation must keep the last valid version. Downloads use the stored results, without regenerating their content.
+
+## Final checks
+
+Before submitting, verify a full run: start a session, clarify an idea, generate both documents, make a correction and download the corresponding versions. Also show that the sources come from the corpus and that retrieval does not run on every turn.
+
+Test the relevant errors: missing document store, unavailable key and invalid structured output. The interface must explain what happened and keep the valid work. Document the dependencies, configuration and steps needed for someone else to run your solution.
+
+## Example conversation
+
+See the [example conversation](#conversación-de-ejemplo) in the Spanish section above: the assistant speaks Spanish, so the example is kept in its original language.

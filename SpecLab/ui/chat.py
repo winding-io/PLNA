@@ -1,30 +1,32 @@
-"""Conversación: historial de turnos, entrada de texto, errores y avisos de fase."""
+"""Chat: turn history, message input, errors and phase notices."""
 
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
-from session import FASES, Sesion
+from session import PHASES, Session
 
 
-def conversacion(sesion: Sesion, sin_clave: bool):
-    """Pinta el chat y devuelve su contenedor (para el spinner) y la pregunta escrita."""
+def render_chat(session: Session, has_api_key: bool) -> tuple[DeltaGenerator, str | None]:
+    """Renders the chat. Returns its container (used for the spinner) and the new message."""
     st.subheader("Conversación")
-    contenedor = st.container(height=560)
-    with contenedor:
-        for turno in sesion.turnos:
-            if turno.pregunta:
+    container = st.container(height=560)
+    with container:
+        for turn in session.turns:
+            if turn.user_message:
                 with st.chat_message("user"):
-                    st.text(turno.pregunta)
+                    st.text(turn.user_message)
             with st.chat_message("assistant"):
-                st.markdown(turno.respuesta)
+                st.markdown(turn.assistant_message)
 
-    pregunta = st.chat_input(
-        "Escribe tu pregunta…", disabled=sin_clave or sesion.fase_cerrada()
+    message = st.chat_input(
+        "Escribe tu pregunta…",
+        disabled=not has_api_key or session.is_phase_complete(),
     )
-    if sesion.error:
-        st.error(sesion.error)
-        sesion.error = None  # se muestra una sola vez
-    if sin_clave:
+    if session.error:
+        st.error(session.error)
+        session.error = None  # show it only once
+    if not has_api_key:
         st.info("Introduce tu API key de Google para comenzar.")
-    elif sesion.fase_cerrada():
-        st.info(FASES[sesion.fase]["aviso"])
-    return contenedor, pregunta
+    elif session.is_phase_complete():
+        st.info(PHASES[session.phase].completion_notice)
+    return container, message

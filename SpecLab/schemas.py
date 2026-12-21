@@ -1,49 +1,50 @@
-"""Estructuras de los dos documentos que genera SpecLab.
+"""Structured outputs produced by SpecLab: the PRD and the technical document.
 
-Las clases internas describen sus elementos. Los campos son obligatorios;
-Pydantic comprueba los tipos, pero no la corrección del contenido generado.
+Nested classes describe their items. Every field is required; Pydantic validates
+types, not whether the generated content is correct.
 """
+
 from pydantic import BaseModel
 
 
 class PRD(BaseModel):
-    """Documento de requisitos del producto."""
+    """Product requirements document."""
 
-    class CasoUso(BaseModel):
-        identificador: str
-        nombre: str
+    class UseCase(BaseModel):
+        id: str
+        name: str
         actor: str
-        descripcion: str
+        description: str
 
-    class HistoriaUsuario(BaseModel):
-        identificador: str
-        titulo: str
-        caso_uso_asociado: str
-        enunciado: str
-        criterios_aceptacion: list[str]
+    class UserStory(BaseModel):
+        id: str
+        title: str
+        use_case_id: str
+        statement: str
+        acceptance_criteria: list[str]
 
-    introduccion: str
-    objetivos: list[str]
-    casos_uso: list[CasoUso]
-    historias_usuario: list[HistoriaUsuario]
+    introduction: str
+    goals: list[str]
+    use_cases: list[UseCase]
+    user_stories: list[UserStory]
 
 
-class DocumentoTecnico(BaseModel):
-    """Tecnologías y criterios de desarrollo propuestos para el producto."""
+class TechnicalDocument(BaseModel):
+    """Technologies and development guidelines proposed for the product."""
 
-    class TecnologiaSeleccionada(BaseModel):
-        nombre: str
-        funcion: str
-        justificacion: str
-        estado: str
+    class Technology(BaseModel):
+        name: str
+        role: str
+        rationale: str
+        status: str  # «confirmada», «propuesta» or «pendiente»
 
-    class FuenteTecnica(BaseModel):
-        fuente: str
-        uso: str
+    class Source(BaseModel):
+        path: str
+        usage: str
 
-    contexto_restricciones: str
-    tecnologias: list[TecnologiaSeleccionada]
-    organizacion_integracion: str
-    reglas_desarrollo: list[str]
-    fuentes: list[FuenteTecnica]
-    decisiones_pendientes: list[str]
+    context_and_constraints: str
+    technologies: list[Technology]
+    architecture: str
+    development_guidelines: list[str]
+    sources: list[Source]
+    open_decisions: list[str]

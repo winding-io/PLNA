@@ -1,46 +1,45 @@
-"""Creación de los recursos externos: el modelo de Gemini y el retriever de ChromaDB.
+"""Factories for external resources: the Gemini chat model and the ChromaDB retriever.
 
-Las acciones los reciben ya creados, así que en las pruebas se sustituyen por dobles.
+Actions receive these already built, so tests can replace them with fakes.
 """
 
 from dataclasses import dataclass
 
+from langchain_core.retrievers import BaseRetriever
 from langchain_google_genai import ChatGoogleGenerativeAI
 
-from rag import inicializar_rag
+import rag
 
 
-class ErrorUsuario(Exception):
-    """Error con un mensaje pensado para mostrarse tal cual en la interfaz."""
+class UserFacingError(Exception):
+    """An error whose message is meant to be shown verbatim in the UI."""
 
 
 @dataclass(frozen=True)
-class Ajustes:
+class Settings:
     api_key: str
-    modelo: str
+    model: str
     k: int
-    temperatura: float
+    temperature: float
 
     @property
-    def sin_clave(self) -> bool:
-        return not self.api_key
+    def has_api_key(self) -> bool:
+        return bool(self.api_key)
 
 
-def crear_llm(ajustes: Ajustes) -> ChatGoogleGenerativeAI:
+def create_llm(settings: Settings) -> ChatGoogleGenerativeAI:
     return ChatGoogleGenerativeAI(
-        model=ajustes.modelo,
-        google_api_key=ajustes.api_key,
-        temperature=ajustes.temperatura,
+        model=settings.model,
+        google_api_key=settings.api_key,
+        temperature=settings.temperature,
     )
 
 
-def crear_retriever(ajustes: Ajustes):
+def create_retriever(settings: Settings) -> BaseRetriever:
     try:
-        return inicializar_rag(
-            ajustes.api_key, ajustes.modelo, ajustes.k, ajustes.temperatura
-        )[0]
+        return rag.load_retriever(settings.api_key, settings.k)
     except FileNotFoundError as error:
-        raise ErrorUsuario(
+        raise UserFacingError(
             "No se encuentra la base documental. Ejecuta «python indexer.py» antes "
             "de generar el documento técnico."
         ) from error

@@ -1,22 +1,20 @@
-"""Recuperación de documentación técnica desde ChromaDB."""
+"""Retrieval of technical documentation from ChromaDB.
+
+Retrieval is selective: it only runs when the technical document is generated,
+never on regular chat turns.
+"""
 
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
-from langchain_core.output_parsers import StrOutputParser
-from langchain_core.prompts import MessagesPlaceholder
-from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
+from langchain_core.retrievers import BaseRetriever
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
-from config import (
-    CHROMA_DB_PATH,
-    COLLECTION_NAME,
-    EMBEDDING_MODEL,
-    TEMPERATURE,
-)
-from prompts import CONVERSACION_PRODUCTO_PROMPT, CONVERSACION_TECNICA_PROMPT
+from config import CHROMA_DB_PATH, COLLECTION_NAME, EMBEDDING_MODEL
+from schemas import PRD
 
 
-def inicializar_rag(api_key, modelo, k, temperatura=TEMPERATURE):
-    """Configura los recursos de un visitante, sin modificar variables de entorno."""
+def load_retriever(api_key: str, k: int) -> BaseRetriever:
+    """Opens the existing collection. Raises FileNotFoundError if it has not been indexed."""
     if not (CHROMA_DB_PATH / "chroma.sqlite3").is_file():
         raise FileNotFoundError(
             "Falta la base de datos. Consulta la preparación en README.md."
@@ -26,56 +24,41 @@ def inicializar_rag(api_key, modelo, k, temperatura=TEMPERATURE):
         google_api_key=api_key,
         task_type="RETRIEVAL_QUERY",
     )
-    base_datos = Chroma(
+    vector_store = Chroma(
         collection_name=COLLECTION_NAME,
         embedding_function=embeddings,
         persist_directory=str(CHROMA_DB_PATH),
         create_collection_if_not_exists=False,
     )
-    retriever = base_datos.as_retriever(search_kwargs={"k": k})
-    llm_consulta = ChatGoogleGenerativeAI(
-        model=modelo, google_api_key=api_key, temperature=0
-    )
-    llm_respuesta = ChatGoogleGenerativeAI(
-        model=modelo, google_api_key=api_key, temperature=temperatura
-    )
-    return (
-        retriever,
-        CONVERSACION_PRODUCTO_PROMPT | llm_consulta | StrOutputParser(),
-        CONVERSACION_TECNICA_PROMPT | llm_respuesta | StrOutputParser(),
-    )
+    return vector_store.as_retriever(search_kwargs={"k": k})
 
 
-def recuperar_documentos(consulta: str, retriever) -> list[Document]:
-    """Devuelve los documentos del corpus más cercanos a la consulta.
-
-    Se usa solo al generar el documento técnico, no en cada turno del chat.
-    La consulta se forma con el PRD y las preferencias técnicas acordadas.
-    """
-    if not consulta.strip():
+def retrieve_documents(query: str, retriever: BaseRetriever) -> list[Document]:
+    """Returns the corpus documents closest to the query."""
+    if not query.strip():
         raise ValueError("La consulta de recuperación no puede estar vacía.")
-    return retriever.invoke(consulta)
+    return retriever.invoke(query)
 
 
-def construir_consulta(prd, preferencias: str) -> str:
-    """Resume el PRD (objetivos y casos de uso) y añade las preferencias técnicas.
+def build_query(prd: PRD, preferences: str) -> str:
+    """Summarises the PRD (goals and use cases) and appends the technical preferences.
 
-    Se evita el PRD completo para no superar el límite de entrada del modelo de embeddings.
+    The full PRD is not used, to stay within the embedding model's input limit.
     """
-    partes = [
-        "Objetivos: " + "; ".join(prd.objetivos),
-        "Casos de uso: " + "; ".join(caso.nombre for caso in prd.casos_uso),
+    parts = [
+        "Objetivos: " + "; ".join(prd.goals),
+        "Casos de uso: " + "; ".join(use_case.name for use_case in prd.use_cases),
     ]
-    if preferencias.strip():
-        partes.append("Preferencias técnicas:\n" + preferencias)
-    return "\n".join(partes)
+    if preferences.strip():
+        parts.append("Preferencias técnicas:\n" + preferences)
+    return "\n".join(parts)
 
 
-def formatear_contexto(documentos: list[Document]) -> str:
-    """Une los documentos recuperados indicando la fuente de cada uno."""
-    if not documentos:
+def format_context(documents: list[Document]) -> str:
+    """Joins the retrieved documents, labelling each with its source path."""
+    if not documents:
         return "No se ha recuperado documentación del corpus."
     return "\n\n".join(
-        f"Fuente: {documento.metadata.get('source', 'desconocida')}\n{documento.page_content}"
-        for documento in documentos
+        f"Fuente: {document.metadata.get('source', 'desconocida')}\n{document.page_content}"
+        for document in documents
     )

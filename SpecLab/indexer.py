@@ -1,6 +1,6 @@
-"""Carga cada Markdown del corpus como un documento completo y lo indexa en ChromaDB.
+"""Loads every Markdown file in the corpus as a whole document and indexes it in ChromaDB.
 
-Se ejecuta antes de lanzar la aplicación, y de nuevo cuando cambie el corpus:
+Run it before starting the app, and again whenever the corpus changes:
     python indexer.py
 """
 
@@ -25,42 +25,43 @@ from config import (
     GEMINI_API_KEY,
 )
 
-REINTENTOS = 3
-ESPERA_BASE_SEGUNDOS = 5
+MAX_RETRIES = 3
+RETRY_BASE_DELAY_SECONDS = 5
+STAGING_DB_PATH = CHROMA_DB_PATH.with_name(CHROMA_DB_PATH.name + "_staging")
 
 
-def cargar_documentos() -> list[Document]:
-    """Carga cada Markdown como un documento y usa su ruta relativa al corpus como fuente."""
-    archivos = [
-        archivo
-        for archivo in CORPUS_PATH.rglob("*")
-        if archivo.is_file() and archivo.suffix.lower() == ".md"
+def load_documents() -> list[Document]:
+    """Loads one document per Markdown file, using its corpus-relative path as the source."""
+    files = [
+        path
+        for path in CORPUS_PATH.rglob("*")
+        if path.is_file() and path.suffix.lower() == ".md"
     ]
-    if not archivos:
+    if not files:
         raise ValueError(f"No hay documentos Markdown en {CORPUS_PATH}.")
 
     loader = DirectoryLoader(
         path=str(CORPUS_PATH),
         glob="**/*.md",
         loader_cls=UnstructuredMarkdownLoader,
-        loader_kwargs={"mode": "single"},  # Un documento completo por archivo.
+        loader_kwargs={"mode": "single"},  # one whole document per file, no chunking
         show_progress=True,
         use_multithreading=True,
     )
-    documentos = loader.load()
-    if len(documentos) != len(archivos):
+    documents = loader.load()
+    if len(documents) != len(files):
         raise ValueError(
-            f"Se han encontrado {len(archivos)} Markdown, pero se han cargado {len(documentos)}."
+            f"Se han encontrado {len(files)} Markdown, pero se han cargado {len(documents)}."
         )
 
-    raiz = CORPUS_PATH.resolve()
-    for documento in documentos:
-        ruta = Path(documento.metadata["source"]).resolve()
-        documento.metadata["source"] = ruta.relative_to(raiz).as_posix()
-    return sorted(documentos, key=lambda documento: documento.metadata["source"])
+    corpus_root = CORPUS_PATH.resolve()
+    for document in documents:
+        path = Path(document.metadata["source"]).resolve()
+        document.metadata["source"] = path.relative_to(corpus_root).as_posix()
+    return sorted(documents, key=lambda document: document.metadata["source"])
 
 
-def crear_embeddings() -> GoogleGenerativeAIEmbeddings:
+def create_embeddings() -> GoogleGenerativeAIEmbeddings:
     return GoogleGenerativeAIEmbeddings(
         model=EMBEDDING_MODEL,
         google_api_key=GEMINI_API_KEY,
@@ -68,86 +69,75 @@ def crear_embeddings() -> GoogleGenerativeAIEmbeddings:
     )
 
 
-def añadir_con_reintentos(
-    db: Chroma, documentos: list[Document], ids: list[str]
-) -> None:
-    """Añade un lote a la base. Si falla la API (por ejemplo, por cuota), reintenta con espera."""
-    for intento in range(1, REINTENTOS + 1):
+def add_with_retries(store: Chroma, documents: list[Document], ids: list[str]) -> None:
+    """Adds a batch to the store, retrying with a growing delay on API errors (e.g. quota)."""
+    for attempt in range(1, MAX_RETRIES + 1):
         try:
-            db.add_documents(documents=documentos, ids=ids)
+            store.add_documents(documents=documents, ids=ids)
             return
         except Exception as error:
-            if intento == REINTENTOS:
+            if attempt == MAX_RETRIES:
                 raise
-            espera = ESPERA_BASE_SEGUNDOS * intento
-            print(
-                f"  Error al generar embeddings ({error}). Nuevo intento en {espera} s..."
-            )
-            time.sleep(espera)
+            delay = RETRY_BASE_DELAY_SECONDS * attempt
+            print(f"  Error al generar embeddings ({error}). Nuevo intento en {delay} s...")
+            time.sleep(delay)
 
 
-def construir_base(documentos: list[Document], carpeta: Path) -> None:
-    """Genera los embeddings y guarda los documentos en la carpeta indicada, en lotes."""
-    ids = [documento.metadata["source"] for documento in documentos]
-    db = Chroma(
+def build_vector_store(documents: list[Document], directory: Path) -> None:
+    """Embeds the documents in batches and persists them in the given directory."""
+    ids = [document.metadata["source"] for document in documents]
+    store = Chroma(
         collection_name=COLLECTION_NAME,
-        embedding_function=crear_embeddings(),
-        persist_directory=str(carpeta),
+        embedding_function=create_embeddings(),
+        persist_directory=str(directory),
     )
-    for inicio in range(0, len(documentos), BATCH_SIZE):
-        fin = inicio + BATCH_SIZE
-        añadir_con_reintentos(db, documentos[inicio:fin], ids[inicio:fin])
-        print(f"Indexados {min(fin, len(documentos))} de {len(documentos)} documentos.")
+    for start in range(0, len(documents), BATCH_SIZE):
+        end = start + BATCH_SIZE
+        add_with_retries(store, documents[start:end], ids[start:end])
+        print(f"Indexados {min(end, len(documents))} de {len(documents)} documentos.")
 
-    if len(db.get(include=[])["ids"]) != len(documentos):
+    if len(store.get(include=[])["ids"]) != len(documents):
         raise ValueError("La base no contiene todos los documentos esperados.")
 
 
-def mostrar_registros() -> None:
-    """Lee lo guardado en ChromaDB para verificar la indexación."""
-    db = Chroma(collection_name=COLLECTION_NAME, persist_directory=str(CHROMA_DB_PATH))
-    datos = db.get(include=["documents", "metadatas", "embeddings"])
-    for numero, (identificador, texto, metadatos, vector) in enumerate(
-        zip(datos["ids"], datos["documents"], datos["metadatas"], datos["embeddings"]),
-        start=1,
-    ):
-        print(f"\n--- Documento {numero}")
-        print(f"Identificador: {identificador}")
-        print(f"Fuente: {metadatos.get('source', 'desconocida')}")
-        print(f"Contenido: {texto[:100].replace(chr(10), ' ')}...")
-        print(f"Caracteres: {len(texto)}")
+def print_records() -> None:
+    """Reads back what was stored in ChromaDB to verify the indexing."""
+    store = Chroma(collection_name=COLLECTION_NAME, persist_directory=str(CHROMA_DB_PATH))
+    data = store.get(include=["documents", "metadatas", "embeddings"])
+    records = zip(data["ids"], data["documents"], data["metadatas"], data["embeddings"])
+    for number, (record_id, text, metadata, vector) in enumerate(records, start=1):
+        print(f"\n--- Documento {number}")
+        print(f"Identificador: {record_id}")
+        print(f"Fuente: {metadata.get('source', 'desconocida')}")
+        print(f"Contenido: {text[:100].replace(chr(10), ' ')}...")
+        print(f"Caracteres: {len(text)}")
         print(f"Dimensiones del embedding: {len(vector)}")
-        print(
-            f"Primeros 10 valores: {[round(float(valor), 4) for valor in vector[:10]]}"
-        )
+        print(f"Primeros 10 valores: {[round(float(value), 4) for value in vector[:10]]}")
 
 
-def indexar() -> None:
-    """Indexa el corpus. La base anterior solo se sustituye si la nueva se ha creado completa."""
+def index_corpus() -> None:
+    """Indexes the corpus. The previous store is only replaced once the new one is complete."""
     if not GEMINI_API_KEY:
-        raise ValueError(
-            "Falta GEMINI_API_KEY en el archivo .env. No se ha modificado la base."
-        )
+        raise ValueError("Falta GEMINI_API_KEY en el archivo .env. No se ha modificado la base.")
 
-    documentos = cargar_documentos()
+    documents = load_documents()
 
-    # Se construye en una carpeta temporal para no perder la base anterior si algo falla.
-    temporal = CHROMA_DB_PATH.with_name(CHROMA_DB_PATH.name + "_nueva")
-    shutil.rmtree(temporal, ignore_errors=True)
+    # Build into a staging directory so a failure never destroys the current store.
+    shutil.rmtree(STAGING_DB_PATH, ignore_errors=True)
     try:
-        construir_base(documentos, temporal)
+        build_vector_store(documents, STAGING_DB_PATH)
     except Exception:
-        shutil.rmtree(temporal, ignore_errors=True)
+        shutil.rmtree(STAGING_DB_PATH, ignore_errors=True)
         raise
 
     if CHROMA_DB_PATH.exists():
         shutil.rmtree(CHROMA_DB_PATH)
         print(f"Base de datos anterior eliminada en: {CHROMA_DB_PATH}")
-    temporal.rename(CHROMA_DB_PATH)
-    print(f"Base lista en {CHROMA_DB_PATH} con {len(documentos)} documentos.")
+    STAGING_DB_PATH.rename(CHROMA_DB_PATH)
+    print(f"Base lista en {CHROMA_DB_PATH} con {len(documents)} documentos.")
 
-    mostrar_registros()
+    print_records()
 
 
 if __name__ == "__main__":
-    indexar()
+    index_corpus()
