@@ -3,5 +3,5 @@
 .env
 __pycache__/
 chroma_db/
-chroma_db_nueva/
+chroma_db_staging/
 .pytest_cache/

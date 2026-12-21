@@ -3,7 +3,7 @@
 import streamlit as st
 
 from actions import Action
-from config import MODELS, SEARCH_K, TEMPERATURE
+from config import GEMINI_API_KEY, MODELS, SEARCH_K, TEMPERATURE
 from providers import Settings
 from session import Phase, Session
 
@@ -13,12 +13,12 @@ def render_sidebar(session: Session) -> tuple[Settings, Action | None]:
     with st.sidebar:
         st.header("Configuración")
 
-        # IMPORTANTE! token puesto de manera forzada
+        # Defaults to GEMINI_API_KEY from .env (git-ignored); never hard-code credentials.
         api_key = st.text_input(
             "API key de Google",
             type="password",
             key="api_key",
-            value="",
+            value=GEMINI_API_KEY,
         )
         st.caption("Se utiliza durante tu sesión para las llamadas a Google.")
         model = st.selectbox(
