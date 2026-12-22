@@ -75,7 +75,7 @@ Los módulos separan interfaz, conocimiento y generación para facilitar el desa
 | `indexer.py` | Preparación de la base documental, separada de la interfaz. |
 | `rag.py` | Recuperación de contexto y fuentes desde ChromaDB. |
 | `exporters.py` | Conversión de documentos a Markdown y de historias a CSV. |
-| `tests/` | Pruebas con `pytest`, sin llamadas a Google ni a ChromaDB. |
+| `tests/` | Pruebas con `pytest`, sin llamadas a Google ni a ChromaDB (`pip install -r requirements-dev.txt` y `pytest`). |
 | `corpus/` | Documentación técnica de referencia. |
 
 La configuración y los esquemas proporcionan una base. Otros módulos incluyen definiciones de funciones, instrucciones, etc. como referencia para construir una aplicación funcional.
@@ -360,7 +360,7 @@ The modules separate interface, knowledge and generation to support step-by-step
 | `indexer.py` | Builds the document store, separately from the interface. |
 | `rag.py` | Retrieves context and sources from ChromaDB. |
 | `exporters.py` | Converts documents to Markdown and user stories to CSV. |
-| `tests/` | `pytest` tests, with no calls to Google or ChromaDB. |
+| `tests/` | `pytest` tests, with no calls to Google or ChromaDB (`pip install -r requirements-dev.txt`, then `pytest`). |
 | `corpus/` | Reference technical documentation. |
 
 The configuration and schemas provide a base. Other modules include function definitions, instructions, etc. as a reference for building a working application.

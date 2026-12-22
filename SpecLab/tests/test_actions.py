@@ -5,6 +5,7 @@ import chains
 from conftest import FakeRetriever, make_prd
 from session import (
     PRD_FILENAME,
+    PRD_UPDATED_GREETING,
     TECHNICAL_DOCUMENT_FILENAME,
     TECHNICAL_PHASE_GREETING,
     USER_STORIES_FILENAME,
@@ -98,3 +99,25 @@ def test_export_user_stories_does_not_call_the_model(fake_chains):
     actions.export_user_stories(session)
     assert session.files[USER_STORIES_FILENAME].startswith("Summary,Issue Type,Description,Labels")
     assert fake_chains == []
+
+
+def test_generate_technical_document_reports_each_step(fake_chains):
+    session = session_with_prd()
+    steps = []
+    actions.generate_technical_document(
+        session, llm=None, retriever=FakeRetriever(), on_progress=steps.append
+    )
+    assert len(steps) == 3
+    assert "03_frontend/react.md" in steps[1]
+
+
+
+def test_reopen_and_update_prd_returns_to_technical_phase(fake_chains):
+    session = session_with_prd()
+    actions.reopen_product_phase(session)
+    assert session.phase == Phase.PRODUCT
+    assert session.can_generate_prd()
+    actions.generate_prd(session, llm=None)
+    assert session.phase == Phase.TECHNICAL
+    assert session.prd_version == 2
+    assert session.turns[-1].assistant_message == PRD_UPDATED_GREETING

@@ -4,8 +4,10 @@
 """
 
 import logging
+from collections.abc import Callable
 
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
 import actions
 from actions import Action
@@ -30,6 +32,8 @@ ACTION_MESSAGES = {
     ),
     Action.EXPORT_USER_STORIES: ("Generando el CSV…", "No se ha podido generar el CSV"),
 }
+# Long actions run in a modal dialog (title below) that dims the rest of the UI.
+MODAL_ACTIONS = {Action.GENERATE_TECHNICAL_DOCUMENT: "Generando el documento técnico"}
 
 
 def get_session() -> Session:
@@ -39,7 +43,11 @@ def get_session() -> Session:
 
 
 def run_action(
-    action: Action, session: Session, settings: Settings, message: str | None
+    action: Action,
+    session: Session,
+    settings: Settings,
+    message: str | None,
+    on_progress: Callable[[str], None],
 ) -> None:
     """Builds the dependencies an action needs and calls it."""
     match action:
@@ -49,18 +57,54 @@ def run_action(
             actions.generate_prd(session, create_llm(settings))
         case Action.GENERATE_TECHNICAL_DOCUMENT:
             actions.generate_technical_document(
-                session, create_llm(settings), create_retriever(settings)
+                session, create_llm(settings), create_retriever(settings), on_progress
             )
         case Action.EXPORT_USER_STORIES:
             actions.export_user_stories(session)
 
 
-def dispatch(action, session, settings, message, container) -> None:
-    """Runs the action behind a spinner, records any error on the session and reruns."""
-    spinner_text, error_prefix = ACTION_MESSAGES[action]
+def run_in_modal(title: str, label: str, work: Callable[[Callable[[str], None]], None]) -> None:
+    """Runs `work` inside a non-dismissible dialog, so Streamlit dims the rest of the page.
+
+    `work` receives a callback to report each step in the dialog's status box.
+    Dialogs swallow exceptions (they run as fragments), so any error is captured
+    inside and re-raised here for the caller to handle.
+    """
+    errors: list[Exception] = []
+
+    @st.dialog(title, dismissible=False, width="medium")
+    def modal() -> None:
+        with st.status(label, expanded=True) as status:
+            try:
+                work(status.write)
+            except Exception as error:
+                errors.append(error)
+                status.update(state="error")
+
+    modal()
+    if errors:
+        raise errors[0]
+
+
+def dispatch(
+    action: Action,
+    session: Session,
+    settings: Settings,
+    message: str | None,
+    chat_container: DeltaGenerator,
+) -> None:
+    """Runs the action with a progress indicator, records any error on the session and reruns."""
+    label, error_prefix = ACTION_MESSAGES[action]
     try:
-        with container, st.spinner(spinner_text):
-            run_action(action, session, settings, message)
+        if action in MODAL_ACTIONS:
+            run_in_modal(
+                MODAL_ACTIONS[action],
+                label,
+                lambda on_progress: run_action(action, session, settings, message, on_progress),
+            )
+        else:
+            with chat_container, st.spinner(label):
+                run_action(action, session, settings, message, lambda step: None)
     except UserFacingError as error:
         session.error = str(error)
     except Exception as error:
@@ -80,8 +124,12 @@ st.caption("Asistente para definir productos de software")
 session = get_session()
 settings, action = render_sidebar(session)
 
+# Instant actions: no model call, so no progress indicator.
 if action == Action.RESET_SESSION:
     st.session_state.session = Session()
+    st.rerun()
+if action == Action.REOPEN_PRODUCT_PHASE:
+    actions.reopen_product_phase(session)
     st.rerun()
 
 main_column, side_column = st.columns([3, 1.6])

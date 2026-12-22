@@ -1,0 +1,8 @@
+# Streamlit theme. Loaded when the app is started from this folder (streamlit run app.py).
+# Red is reserved for errors and warnings: the accent colour (tabs, focus, primary
+# buttons, inputs) is green, so it never reads as an alert.
+
+[theme]
+primaryColor = "#1E7F4F"  # dark green: white text on it meets WCAG AA contrast
+baseRadius = "0.6rem"
+buttonRadius = "0.6rem"

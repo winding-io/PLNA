@@ -3,6 +3,10 @@
 A session goes through two phases: PRODUCT (define the idea → PRD) and TECHNICAL
 (collect preferences → technical document). A phase is complete when the assistant's
 last reply contains the phase's closing marker, telling the user to press its button.
+
+The chat is never locked, so the user can always correct something. A document is
+outdated when messages that affect it arrive after it was generated: product messages
+affect the PRD; any message, or a newer PRD, affects the technical document.
 """
 
 from dataclasses import dataclass, field
@@ -41,6 +45,12 @@ PHASES = {
 TECHNICAL_PHASE_GREETING = (
     "He generado el PRD. Ahora podemos concretar las preferencias técnicas."
 )
+PRD_UPDATED_GREETING = (
+    "He actualizado el PRD. Seguimos con las preferencias técnicas."
+)
+PRODUCT_PHASE_REOPENED = (
+    "De acuerdo, volvemos a la definición del producto. ¿Qué quieres cambiar?"
+)
 
 PRD_FILENAME = "PRD.md"
 TECHNICAL_DOCUMENT_FILENAME = "docu_tech.md"
@@ -68,12 +78,61 @@ class Session:
     sources: list[Document] = field(default_factory=list)  # used by the last technical document
     files: dict[str, str] = field(default_factory=dict)  # filename -> exported content
     error: str | None = None  # shown once by the UI after a failed action
+    # Number of turns when each document was generated (None: not generated yet).
+    prd_turn: int | None = None
+    technical_document_turn: int | None = None
+    # PRD version the technical document was generated from.
+    prd_version: int = 0
+    technical_document_prd_version: int = 0
 
     def is_phase_complete(self) -> bool:
         if not self.turns:
             return False
         marker = PHASES[self.phase].closing_marker
         return marker in self.turns[-1].assistant_message.lower()
+
+    # --- What the user can do (the UI adds the API-key check) ---
+
+    def can_generate_prd(self) -> bool:
+        """In the product phase, once the assistant closes it or to regenerate a PRD."""
+        return self.phase == Phase.PRODUCT and (self.is_phase_complete() or self.prd is not None)
+
+    def can_generate_technical_document(self) -> bool:
+        return self.phase == Phase.TECHNICAL and self.prd is not None
+
+    def can_export_user_stories(self) -> bool:
+        return self.prd is not None
+
+    def can_reopen_product_phase(self) -> bool:
+        return self.phase == Phase.TECHNICAL
+
+    # --- Outdated documents ---
+
+    def _has_user_messages_since(self, turn: int, phases: set[Phase]) -> bool:
+        return any(t.user_message and t.phase in phases for t in self.turns[turn:])
+
+    def is_prd_outdated(self) -> bool:
+        if self.prd_turn is None:
+            return False
+        return self._has_user_messages_since(self.prd_turn, {Phase.PRODUCT})
+
+    def is_technical_document_outdated(self) -> bool:
+        if self.technical_document_turn is None:
+            return False
+        return (
+            self.technical_document_prd_version != self.prd_version
+            or self._has_user_messages_since(self.technical_document_turn, set(Phase))
+        )
+
+    def outdated_files(self) -> set[str]:
+        outdated = set()
+        if self.is_prd_outdated():
+            outdated |= {PRD_FILENAME, USER_STORIES_FILENAME}  # the CSV derives from the PRD
+        if self.is_technical_document_outdated():
+            outdated.add(TECHNICAL_DOCUMENT_FILENAME)
+        return outdated & self.files.keys()
+
+    # --- Conversation ---
 
     def add_turn(self, user_message: str | None, assistant_message: str) -> None:
         self.turns.append(Turn(user_message, assistant_message, self.phase))

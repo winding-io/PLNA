@@ -18,10 +18,8 @@ def render_chat(session: Session, has_api_key: bool) -> tuple[DeltaGenerator, st
             with st.chat_message("assistant"):
                 st.markdown(turn.assistant_message)
 
-    message = st.chat_input(
-        "Escribe tu pregunta…",
-        disabled=not has_api_key or session.is_phase_complete(),
-    )
+    # Never locked by phase: the user can always add or correct information.
+    message = st.chat_input("Escribe tu mensaje…", disabled=not has_api_key)
     if session.error:
         st.error(session.error)
         session.error = None  # show it only once

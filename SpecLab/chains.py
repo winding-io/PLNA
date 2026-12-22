@@ -5,13 +5,14 @@ from langchain_core.messages import BaseMessage
 
 from prompts import PRD_PROMPT, PRODUCT_CHAT_PROMPT, TECHNICAL_CHAT_PROMPT, TECHNICAL_DOCUMENT_PROMPT
 from schemas import PRD, TechnicalDocument
+from session import Phase
 
 
 def generate_reply(
-    message: str, history: list[BaseMessage], phase: str, llm: BaseChatModel
+    message: str, history: list[BaseMessage], phase: Phase, llm: BaseChatModel
 ) -> str:
     """Runs the chat chain that matches the current phase (chosen by Python, not by the model)."""
-    prompt = PRODUCT_CHAT_PROMPT if phase == "product" else TECHNICAL_CHAT_PROMPT
+    prompt = PRODUCT_CHAT_PROMPT if phase == Phase.PRODUCT else TECHNICAL_CHAT_PROMPT
     response = (prompt | llm).invoke({"history": history, "message": message})
     return response.text
 
