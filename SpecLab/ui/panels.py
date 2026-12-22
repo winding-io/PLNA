@@ -12,6 +12,12 @@ OUTDATED_NOTICES = {
 }
 
 
+def render_header_and_caption() -> None:
+    st.set_page_config(page_title="101_SpecLab", page_icon="🧭", layout="wide")
+    st.title("101_SpecLab")
+    st.caption("Asistente para definir productos de software")
+
+
 def render_documents(session: Session) -> None:
     st.subheader("Documentos actuales")
     outdated = session.outdated_files()

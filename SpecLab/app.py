@@ -14,7 +14,12 @@ from actions import Action
 from providers import Settings, UserFacingError, create_llm, create_retriever
 from session import Session
 from ui.chat import render_chat
-from ui.panels import render_documents, render_downloads, render_sources
+from ui.panels import (
+    render_documents,
+    render_downloads,
+    render_header_and_caption,
+    render_sources,
+)
 from ui.sidebar import render_sidebar
 
 logger = logging.getLogger("speclab")
@@ -121,12 +126,10 @@ def dispatch(
     st.rerun()
 
 
-st.set_page_config(page_title="101_SpecLab", page_icon="🧭", layout="wide")
-st.title("101_SpecLab")
-st.caption("Asistente para definir productos de software")
-
 session = get_session()
 settings, action = render_sidebar(session)
+
+render_header_and_caption()
 
 # Instant actions: no model call, so no progress indicator.
 if action == Action.RESET_SESSION:

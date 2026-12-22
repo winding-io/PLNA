@@ -49,6 +49,8 @@ def test_generation_buttons_are_primary(app):
 
 
 def test_initial_state(app):
+    assert app.title[0].value == "101_SpecLab"
+    assert app.caption[0].value == "Asistente para definir productos de software"
     assert button(app, "Generar PRD").disabled
     assert button(app, "Generar Documento técnico").disabled
     assert button(app, "Generar CSV de historias").disabled
