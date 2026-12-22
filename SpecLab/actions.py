@@ -60,7 +60,9 @@ def generate_prd(session: Session, llm: BaseChatModel) -> None:
     # With a PRD in place, the conversation moves on to technical preferences.
     if session.phase == Phase.PRODUCT:
         session.phase = Phase.TECHNICAL
-        session.add_turn(None, PRD_UPDATED_GREETING if is_update else TECHNICAL_PHASE_GREETING)
+        session.add_turn(
+            None, PRD_UPDATED_GREETING if is_update else TECHNICAL_PHASE_GREETING
+        )
 
 
 def generate_technical_document(

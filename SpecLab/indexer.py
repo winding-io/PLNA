@@ -79,7 +79,9 @@ def add_with_retries(store: Chroma, documents: list[Document], ids: list[str]) -
             if attempt == MAX_RETRIES:
                 raise
             delay = RETRY_BASE_DELAY_SECONDS * attempt
-            print(f"  Error al generar embeddings ({error}). Nuevo intento en {delay} s...")
+            print(
+                f"  Error al generar embeddings ({error}). Nuevo intento en {delay} s..."
+            )
             time.sleep(delay)
 
 
@@ -102,7 +104,9 @@ def build_vector_store(documents: list[Document], directory: Path) -> None:
 
 def print_records() -> None:
     """Reads back what was stored in ChromaDB to verify the indexing."""
-    store = Chroma(collection_name=COLLECTION_NAME, persist_directory=str(CHROMA_DB_PATH))
+    store = Chroma(
+        collection_name=COLLECTION_NAME, persist_directory=str(CHROMA_DB_PATH)
+    )
     data = store.get(include=["documents", "metadatas", "embeddings"])
     records = zip(data["ids"], data["documents"], data["metadatas"], data["embeddings"])
     for number, (record_id, text, metadata, vector) in enumerate(records, start=1):
@@ -112,13 +116,17 @@ def print_records() -> None:
         print(f"Contenido: {text[:100].replace(chr(10), ' ')}...")
         print(f"Caracteres: {len(text)}")
         print(f"Dimensiones del embedding: {len(vector)}")
-        print(f"Primeros 10 valores: {[round(float(value), 4) for value in vector[:10]]}")
+        print(
+            f"Primeros 10 valores: {[round(float(value), 4) for value in vector[:10]]}"
+        )
 
 
 def index_corpus() -> None:
     """Indexes the corpus. The previous store is only replaced once the new one is complete."""
     if not GEMINI_API_KEY:
-        raise ValueError("Falta GEMINI_API_KEY en el archivo .env. No se ha modificado la base.")
+        raise ValueError(
+            "Falta GEMINI_API_KEY en el archivo .env. No se ha modificado la base."
+        )
 
     documents = load_documents()
 

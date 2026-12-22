@@ -6,7 +6,9 @@ from streamlit.delta_generator import DeltaGenerator
 from session import PHASES, Session
 
 
-def render_chat(session: Session, has_api_key: bool) -> tuple[DeltaGenerator, str | None]:
+def render_chat(
+    session: Session, has_api_key: bool
+) -> tuple[DeltaGenerator, str | None]:
     """Renders the chat. Returns its container (used for the spinner) and the new message."""
     st.subheader("Conversación")
     container = st.container(height=560)

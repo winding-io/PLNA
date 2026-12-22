@@ -4,7 +4,6 @@ import streamlit as st
 
 from session import MIME_TYPES, PRD_FILENAME, TECHNICAL_DOCUMENT_FILENAME, Session
 
-
 OUTDATED_NOTICES = {
     PRD_FILENAME: "Hay correcciones posteriores a este PRD. Pulsa «Actualizar PRD» "
     "para incorporarlas; mientras tanto se conserva esta versión.",
@@ -41,7 +40,9 @@ def render_downloads(session: Session) -> None:
     for filename, mime_type in MIME_TYPES.items():
         if filename in session.files:
             st.download_button(
-                f"{filename} (pendiente de actualizar)" if filename in outdated else filename,
+                f"{filename} (pendiente de actualizar)"
+                if filename in outdated
+                else filename,
                 icon=":material/download:",
                 data=session.files[filename],
                 file_name=filename,

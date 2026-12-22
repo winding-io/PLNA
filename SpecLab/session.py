@@ -45,9 +45,7 @@ PHASES = {
 TECHNICAL_PHASE_GREETING = (
     "He generado el PRD. Ahora podemos concretar las preferencias técnicas."
 )
-PRD_UPDATED_GREETING = (
-    "He actualizado el PRD. Seguimos con las preferencias técnicas."
-)
+PRD_UPDATED_GREETING = "He actualizado el PRD. Seguimos con las preferencias técnicas."
 PRODUCT_PHASE_REOPENED = (
     "De acuerdo, volvemos a la definición del producto. ¿Qué quieres cambiar?"
 )
@@ -75,7 +73,9 @@ class Session:
     turns: list[Turn] = field(default_factory=list)
     prd: PRD | None = None
     technical_document: TechnicalDocument | None = None
-    sources: list[Document] = field(default_factory=list)  # used by the last technical document
+    sources: list[Document] = field(
+        default_factory=list
+    )  # used by the last technical document
     files: dict[str, str] = field(default_factory=dict)  # filename -> exported content
     error: str | None = None  # shown once by the UI after a failed action
     # Number of turns when each document was generated (None: not generated yet).
@@ -95,7 +95,9 @@ class Session:
 
     def can_generate_prd(self) -> bool:
         """In the product phase, once the assistant closes it or to regenerate a PRD."""
-        return self.phase == Phase.PRODUCT and (self.is_phase_complete() or self.prd is not None)
+        return self.phase == Phase.PRODUCT and (
+            self.is_phase_complete() or self.prd is not None
+        )
 
     def can_generate_technical_document(self) -> bool:
         return self.phase == Phase.TECHNICAL and self.prd is not None
@@ -127,7 +129,10 @@ class Session:
     def outdated_files(self) -> set[str]:
         outdated = set()
         if self.is_prd_outdated():
-            outdated |= {PRD_FILENAME, USER_STORIES_FILENAME}  # the CSV derives from the PRD
+            outdated |= {
+                PRD_FILENAME,
+                USER_STORIES_FILENAME,
+            }  # the CSV derives from the PRD
         if self.is_technical_document_outdated():
             outdated.add(TECHNICAL_DOCUMENT_FILENAME)
         return outdated & self.files.keys()

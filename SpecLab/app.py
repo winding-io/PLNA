@@ -1,6 +1,6 @@
 """SpecLab entry point: renders the UI and runs at most one action per script run.
 
-    streamlit run app.py
+streamlit run app.py
 """
 
 import logging
@@ -63,7 +63,9 @@ def run_action(
             actions.export_user_stories(session)
 
 
-def run_in_modal(title: str, label: str, work: Callable[[Callable[[str], None]], None]) -> None:
+def run_in_modal(
+    title: str, label: str, work: Callable[[Callable[[str], None]], None]
+) -> None:
     """Runs `work` inside a non-dismissible dialog, so Streamlit dims the rest of the page.
 
     `work` receives a callback to report each step in the dialog's status box.
@@ -100,7 +102,9 @@ def dispatch(
             run_in_modal(
                 MODAL_ACTIONS[action],
                 label,
-                lambda on_progress: run_action(action, session, settings, message, on_progress),
+                lambda on_progress: run_action(
+                    action, session, settings, message, on_progress
+                ),
             )
         else:
             with chat_container, st.spinner(label):

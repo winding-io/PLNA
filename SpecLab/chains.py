@@ -3,7 +3,12 @@
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 
-from prompts import PRD_PROMPT, PRODUCT_CHAT_PROMPT, TECHNICAL_CHAT_PROMPT, TECHNICAL_DOCUMENT_PROMPT
+from prompts import (
+    PRD_PROMPT,
+    PRODUCT_CHAT_PROMPT,
+    TECHNICAL_CHAT_PROMPT,
+    TECHNICAL_DOCUMENT_PROMPT,
+)
 from schemas import PRD, TechnicalDocument
 from session import Phase
 
@@ -35,5 +40,7 @@ def generate_technical_document(
         {"prd": prd_markdown, "preferences": preferences, "context": context}
     )
     if document is None:
-        raise ValueError("La respuesta del modelo no cumple el esquema del documento técnico.")
+        raise ValueError(
+            "La respuesta del modelo no cumple el esquema del documento técnico."
+        )
     return document

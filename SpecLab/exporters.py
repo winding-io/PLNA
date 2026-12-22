@@ -93,9 +93,14 @@ def technical_document_to_markdown(document: TechnicalDocument) -> str:
 
     lines += ["## 5. Fuentes y decisiones pendientes", ""]
     if document.sources:
-        lines += [f"- **{source.path}:** {source.usage.strip()}" for source in document.sources]
+        lines += [
+            f"- **{source.path}:** {source.usage.strip()}"
+            for source in document.sources
+        ]
     else:
-        lines.append("- El corpus no ha aportado información suficiente para este documento.")
+        lines.append(
+            "- El corpus no ha aportado información suficiente para este documento."
+        )
     lines += ["", "**Decisiones pendientes**", ""]
     if document.open_decisions:
         lines += [f"- {decision.strip()}" for decision in document.open_decisions]
@@ -112,11 +117,15 @@ def user_stories_to_csv(prd: PRD) -> str:
     writer = csv.writer(buffer, lineterminator="\n")
     writer.writerow(USER_STORIES_CSV_HEADER)
     for story in prd.user_stories:
-        criteria = "\n".join(f"- {criterion.strip()}" for criterion in story.acceptance_criteria)
+        criteria = "\n".join(
+            f"- {criterion.strip()}" for criterion in story.acceptance_criteria
+        )
         description = (
             f"{story.statement.strip()}\n\n"
             f"Caso de uso: {story.use_case_id.strip().rstrip('.')}\n\n"
             f"Criterios de aceptación:\n{criteria}"
         )
-        writer.writerow([f"{story.id}. {story.title}", "Story", description, JIRA_LABEL])
+        writer.writerow(
+            [f"{story.id}. {story.title}", "Story", description, JIRA_LABEL]
+        )
     return buffer.getvalue()
